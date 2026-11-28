@@ -449,24 +449,36 @@ def _e(elec, field):
 # whether the port delivers to the house or the unit charges from the socket (seen 2026-11-23:
 # +3325 W while the cells took 3382 W and the panels gave 270 W). The direction follows from the
 # energy balance: when the cells take more than the panels deliver, the rest comes in through the
-# port. PORT_IN_MARGIN_W keeps sample timing and conversion losses from flipping it; the port's
-# V x A (about 30 VA reactive when idle) must also clearly carry power.
-PORT_IN_MARGIN_W = 50
+# port. Measured on the unit: whenever the cells take 5-50 W more than the panels give and 10208 is
+# not 0, 10208 equals that difference to the watt (a trickle charge from the socket at the minimum
+# charge level, at night); above 50 W it is within 0.3 % of the port's V x A. So the port feeds in
+# above PORT_IN_MARGIN_W of imbalance, and 10208 is then the input. The port's V x A is no guide at
+# low power (about 40 VA when idle, with spikes): it is only used when 10208 reads 0 during a clear
+# charge (seen in the vendor's custom mode). The deploying stack's SQL uses the same rule.
+PORT_IN_MARGIN_W = 5
+PORT_CLEAR_CHARGE_W = 50
 
 
 def port_flow(values):
     """(output, input) of the unit's AC port in W, from one poll's values: (10208, 0) when it
-    delivers, (0, V x A) when it feeds the cells from the socket, (None, None) without 10208."""
+    delivers; (0, 10208) when it feeds the cells from the socket, or (0, V x A) if 10208 reads 0
+    during a clear charge, else (0, 0); (None, None) without 10208."""
     output = values.get("ac_output_power")
     if output is None:
         return None, None
     cells = values.get("battery_power")
+    if cells is None:
+        return float(output), 0.0
+    imbalance = -cells - (values.get("total_active_power") or 0)
+    if imbalance <= PORT_IN_MARGIN_W:
+        return float(output), 0.0
+    if output > 0:
+        return 0.0, float(output)
     voltage, current = values.get("ac_voltage"), values.get("ac_current")
-    if cells is not None and voltage is not None and current is not None:
-        port_va = voltage * current
-        if -cells - (values.get("total_active_power") or 0) > PORT_IN_MARGIN_W and port_va > PORT_IN_MARGIN_W:
-            return 0.0, float(port_va)
-    return float(output), 0.0
+    port_va = voltage * current if voltage is not None and current is not None else 0.0
+    if imbalance > PORT_CLEAR_CHARGE_W and port_va > PORT_CLEAR_CHARGE_W:
+        return 0.0, float(port_va)
+    return 0.0, 0.0
 
 
 METRICS = {
@@ -1322,8 +1334,8 @@ def derived_fields(values, elec):
     from the panels directly or out of the cells. (Before the battery it was solar + grid.) The
     battery terms go into `extra` so the formula can be checked against the stored row. While the
     unit charges from the socket, register 10208 reads that input as a positive number too, so
-    port_flow() decides the direction: battery_ac_w is then 0, socket_in_w the port's V x A, and
-    house_w = grid_w - socket_in_w.
+    port_flow() decides the direction: battery_ac_w is then 0, socket_in_w the port's input (10208,
+    or its V x A when 10208 reads 0 during a clear charge), and house_w = grid_w - socket_in_w.
 
     Every field is omitted rather than zeroed when its inputs aren't known: no fresh electricity
     drops grid_w and house_w, a stale battery poll drops solar_w and house_w.

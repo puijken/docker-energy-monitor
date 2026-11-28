@@ -369,10 +369,16 @@ Register 10208 carries **no sign**: it is the AC port's power whichever way it r
 (800 W from the socket in the app's custom mode) it stayed 0 while the unit charged; in
 self-consumption mode, charging ~3.4 kW from the socket, it read +3,325 W, the same as delivering
 that much to the house. So the direction comes from the energy balance (`port_flow`): when the
-cells take more than the panels deliver (by more than `PORT_IN_MARGIN_W`, 50 W) and the port's
-V × A clearly carries power, the port feeds **in**. Then `battery_ac_w` is 0, `socket_in_w` (in
-`extra`) is the port's V × A, and `house_w = grid_w − socket_in_w`. The same rule applies to the
-`house_power_w` metric. Daily totals downstream should use the same rule. Register
+cells take more than the panels deliver (by more than `PORT_IN_MARGIN_W`, 5 W), the port feeds
+**in**. Then `battery_ac_w` is 0, `socket_in_w` (in `extra`) is 10208, and
+`house_w = grid_w − socket_in_w`. Measured on the unit: with a 5–50 W imbalance and 10208 not 0,
+10208 equals the imbalance to the watt (a trickle charge from the socket at the minimum charge
+level); above 50 W it is within 0.3 % of the port's V × A, which is apparent power. The port's
+V × A is no guide at low power (about 40 VA when idle, with spikes), so it is used only when 10208
+reads 0 during a clear charge (imbalance and V × A both over `PORT_CLEAR_CHARGE_W`, 50 W, as in
+the custom mode above); otherwise a 10208 of 0 means no socket input. The same rule applies to the
+`house_power_w` metric. Daily totals downstream should use the same rule. (Before 2026-11-28 the
+threshold was 50 W and the input the V × A, which counted a night-time trickle charge as delivery.) Register
 10030 (stored as `socket_energy_in`) is **not** the socket input in general: Anker's Modbus spec calls it "total
 purchased energy", i.e. grid import as the unit measures it. Without a paired smart meter that is
 its own AC port; with a smart meter (CT clamps) it is the house's grid import as the meter sees it.

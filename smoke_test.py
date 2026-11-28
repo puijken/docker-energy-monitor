@@ -1631,16 +1631,18 @@ def check_derived_fields(failures):
 
     # The port runs both ways, but 10208 has no sign. These are the readings of 2026-11-23 16:00
     # (charging from the socket in self-consumption mode): 10208 = 3325 W while the cells took
-    # 3382 W and the panels gave 270 W, so the 3325 W came in. House = grid - socket input.
+    # 3382 W and the panels gave 270 W, so the 3325 W came in. House = grid - socket input, the input
+    # being 10208 itself (real power; the port's V x A, 3359.2 VA here, is apparent power).
     charging = {"total_active_power": 270, "ac_output_power": 3325, "battery_power": -3382,
                 "ac_voltage": 221.0, "ac_current": 15.2}
     grid_in = {"electricity_currently_delivered": 3.61, "electricity_currently_returned": 0.0}
     got = app.derived_fields(charging, grid_in)
-    want = {"solar_w": 270.0, "grid_w": 3610.0, "house_w": 251.0, "battery_ac_w": 0.0,
-            "socket_in_w": 3359.2, "battery_w": -3382.0}
+    want = {"solar_w": 270.0, "grid_w": 3610.0, "house_w": 285.0, "battery_ac_w": 0.0,
+            "socket_in_w": 3325.0, "battery_w": -3382.0}
     if got != want:
         failures.append(f"  derived fields, charging from the socket: expected {want}, got {got}")
-    # The same with 10208 at 0 while charging (seen 2026-11-12 in Anker's custom mode).
+    # The same with 10208 at 0 while charging (seen 2026-11-12 in Anker's custom mode): a clear
+    # charge, so the port's V x A stands in.
     got = app.derived_fields({**charging, "ac_output_power": 0}, grid_in)
     if got.get("house_w") != 251.0 or got.get("socket_in_w") != 3359.2:
         failures.append(f"  derived fields, charging with 10208 at 0: got {got}")
@@ -1656,8 +1658,23 @@ def check_derived_fields(failures):
     got = app.derived_fields(solar_charge, elec)
     if got.get("house_w") != -16.0 or "socket_in_w" in got:
         failures.append(f"  derived fields, charging from the panels: got {got}")
+    # A trickle charge from the socket at the minimum charge level, at night (2026-11-28 22:44): the
+    # cells take 20 W, no sun, 10208 = 20 W, the idle port ~41 VA. It came in: house = grid - 20.
+    trickle = {"total_active_power": 0, "ac_output_power": 20, "battery_power": -20,
+               "ac_voltage": 228.3, "ac_current": 0.18}
+    night = {"electricity_currently_delivered": 0.566, "electricity_currently_returned": 0.0}
+    got = app.derived_fields(trickle, night)
+    if got.get("house_w") != 546.0 or got.get("battery_ac_w") != 0.0 or got.get("socket_in_w") != 20.0:
+        failures.append(f"  derived fields, trickle charge from the socket: got {got}")
+    # A glitch reading (2026-11-16 07:22): the cells claim 190 W, no sun, 10208 = 0 and an idle port.
+    # Nothing measurable came in: no socket input, no AC output.
+    glitch = {"total_active_power": 0, "ac_output_power": 0, "battery_power": -190,
+              "ac_voltage": 228.0, "ac_current": 0.17}
+    got = app.derived_fields(glitch, night)
+    if got.get("house_w") != 566.0 or got.get("battery_ac_w") != 0.0 or "socket_in_w" in got:
+        failures.append(f"  derived fields, glitch reading with an idle port: got {got}")
     # PVOutput's house_power_w follows the same rule.
-    if app.METRICS["house_power_w"][1](charging, grid_in) != 251:
+    if app.METRICS["house_power_w"][1](charging, grid_in) != 285:
         failures.append(f"  house_power_w while charging from the socket: got {app.METRICS['house_power_w'][1](charging, grid_in)}")
 
     if len(failures) == before:

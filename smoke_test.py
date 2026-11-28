@@ -113,6 +113,7 @@ def _words32(value):
 # chosen so every decode path is exercised: u16, signed and unsigned 32-bit, negative values, the
 # registers read on their own, and a holding register. Values from a real afternoon reading.
 RAW = {
+    10000: 1,                              # plant status: on grid
     10001: 1,                              # status: charging
     **dict(zip((10002, 10003), _words32(2350))),    # PV power
     **dict(zip((10004, 10005), _words32(0))),       # third-party PV
@@ -150,7 +151,7 @@ EXPECTED_BATTERY = {
     "soc": 63, "battery_power": -1820, "pv_power": 2350, "third_party_pv_power": 0,
     "load_power": 450, "grid_power": -15, "ac_output_power": 430, "charge_energy_total": 13.2,
     "discharge_energy_total": 1.7, "pv_energy_total": 8.7, "status": "charging",
-    "operating_mode": "self_consumption", "soh": 100, "ac_voltage": 226.4, "ac_current": 1.96,
+    "operating_mode": "self_consumption", "plant_status": "on_grid", "soh": 100, "ac_voltage": 226.4, "ac_current": 1.96,
     "frequency": 49.98, "temperature": 24.1, "ac_power": 1790, "socket_energy_in": 5.1,
     "own_use_energy": 2.2, "max_charge_power": 3500, "rated_energy": 7.1, "charge_limit_soc": 100,
     "discharge_limit_soc": 5, "backup_reserve_soc": 20, "backup_reserve_enabled": 0,

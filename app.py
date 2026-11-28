@@ -382,6 +382,8 @@ SOC_LIMIT_REGISTERS = (60000, 4)
 MPPT_REGISTERS = (10167, 4)
 
 BATTERY_STATUS = {0: "standby", 1: "charging", 2: "discharging", 3: "sleep"}
+# 10000, plant status per the Modbus spec; "fault" is what an alert watches for.
+PLANT_STATUS = {1: "on_grid", 2: "off_grid", 3: "standby", 4: "fault"}
 OPERATING_MODES = {0: "self_consumption", 1: "tou_mode", 3: "third_party_control", 4: "custom_mode",
                    5: "socket_overlay_mode", 6: "smart_mode", 7: "dynamic_pricing"}
 
@@ -670,6 +672,7 @@ def poll_battery(client):
         "status": BATTERY_STATUS.get(status, str(status)),
         "operating_mode": OPERATING_MODES.get(mode, str(mode)),
         # --- extra: undocumented, named after what they were shown to do ---
+        "plant_status": PLANT_STATUS.get(a[10000 - a_base], str(a[10000 - a_base])),
         "soh": a[10015 - a_base],
         "ac_voltage": b[10199 - b_base] / 10,
         "ac_current": b[10205 - b_base] / 100,
